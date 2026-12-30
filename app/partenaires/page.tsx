@@ -13,7 +13,7 @@ import { breadcrumb, graph, jsonLdScript } from "@/lib/jsonld";
 export const metadata: Metadata = {
   title: "Mes partenaires",
   description:
-    "Le réseau de professionnels que Frédéric recommande pour tout besoin hors de ses compétences : formation, agility, nutrition, animalerie.",
+    "Le réseau de professionnels que Frédéric recommande pour tout besoin hors de ses compétences : formation, agility, nutrition, ostéopathie animale, animalerie.",
   alternates: { canonical: "/partenaires" },
 };
 
@@ -44,7 +44,7 @@ export default function PartenairesPage() {
         </section>
 
         <section className="bg-surface pb-16 pt-8 md:pb-24 md:pt-10">
-          <div className="mx-auto grid max-w-7xl gap-6 px-5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mx-auto grid max-w-7xl gap-6 px-5 sm:grid-cols-2 lg:grid-cols-3">
             {partners.map((partner, i) => (
               <Reveal key={partner.name} delay={(i % 4) * 80} variant="scale" className="h-full">
                 <TiltCard

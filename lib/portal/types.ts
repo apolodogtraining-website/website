@@ -1,3 +1,4 @@
+import type { PackKind } from "./packs";
 import type { PortalSettings } from "./settings";
 
 export type Role = "admin" | "partner";
@@ -25,7 +26,7 @@ export type Partner = {
 
 export type Frequency = "weekly" | "biweekly" | "monthly";
 export type ContractType = "recurring" | "oneoff";
-/** « session » : prix d'une séance, facturé au fil des séances réalisées ; « package » : prix global d'un forfait, facturé en une fois. */
+/** « session » : prix d'une séance, facturé au fil des séances réalisées ; « package » : étude de comportement (prix global, facturé en une fois). */
 export type Pricing = "session" | "package";
 export type SessionStatus = "planned" | "done" | "cancelled";
 
@@ -52,7 +53,7 @@ export type Contract = {
   service: string;
   /** Mode de tarification (absent = « session »). */
   pricing?: Pricing;
-  /** Prix facturé au client, en euros : d'une séance, ou du forfait global selon `pricing`. */
+  /** Prix facturé au client, en euros : d'une séance, ou de l'étude de comportement selon `pricing`. */
   price: number;
   /** Taux figé à la création : changer le taux du partenaire n'altère pas l'existant. */
   commissionRate: number;
@@ -64,6 +65,26 @@ export type Contract = {
   clientSignedAt?: string | null;
   clientSignedBy?: string | null;
   dogs?: Dog[];
+  /** Packs commandés par ce client, du plus ancien au plus récent (un client peut en enchaîner plusieurs). */
+  packs?: Pack[];
+};
+
+/**
+ * Un pack d'accompagnement commandé par un client, après l'étude de comportement. Le prix est celui
+ * convenu avec le client (modifiable tant que le pack n'est pas facturé), pas le tarif « à partir de ».
+ */
+export type Pack = {
+  id: string;
+  contractId: string;
+  kind: PackKind;
+  price: number;
+  /** Date de l'accord avec le client, « YYYY-MM-DD ». */
+  orderedAt: string;
+  /** Date de fin du pack (null = en cours). */
+  closedAt: string | null;
+  notes: string;
+  /** Commission retenue sur ce pack, en % (null = celle du contrat). Figée sur la facture à l'émission. */
+  commissionRate: number | null;
 };
 
 export type Sex = "M" | "F" | "";
@@ -93,13 +114,32 @@ export type Invoice = {
   gross: number;
   commission: number;
   net: number;
+  /** Date à laquelle la facture a été réglée EN TOTALITÉ (null tant qu'il reste un solde). */
   clientPaidAt: string | null;
   payoutAt: string | null;
   /** Date de la dernière relance de paiement envoyée au client par e-mail. */
   lastReminderAt?: string | null;
+  /** Date du dernier envoi de la facture au client par e-mail. */
+  sentAt?: string | null;
+  /** Pack facturé (null = facture du contrat : séances ou forfait). */
+  packId?: string | null;
+  /** Règlements reçus du client (acomptes, solde). Absent sur une facture soldée avant leur suivi. */
+  payments?: Payment[];
 };
 
-export type InvoiceStatus = "sent" | "late" | "paid" | "settled";
+/** Un règlement reçu du client sur une facture. */
+export type Payment = {
+  id: string;
+  invoiceId: string;
+  amount: number;
+  /** « YYYY-MM-DD ». */
+  paidAt: string;
+  /** Mode de règlement (chèque, virement…) ; vide pour un règlement saisi avant ce champ. */
+  method: string;
+  note: string;
+};
+
+export type InvoiceStatus = "sent" | "partial" | "late" | "paid" | "settled";
 
 export type RequestStatus = "pending" | "converted" | "declined";
 
