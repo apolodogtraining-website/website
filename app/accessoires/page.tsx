@@ -36,13 +36,13 @@ export default function AccessoiresPage() {
         dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
       />
       <Header />
-      <main className="pt-28">
+      <main className="pt-20">
         <section className="bg-brand-tint py-10 md:py-14">
           <div className="mx-auto max-w-3xl px-5 text-center">
             <span className="text-sm font-semibold uppercase tracking-[0.14em] text-brand">
               Mes recommandations
             </span>
-            <h1 className="mt-2 text-balance text-4xl font-semibold leading-tight text-ink md:text-5xl">
+            <h1 className="mt-2 text-balance text-5xl font-semibold leading-tight text-ink md:text-6xl">
               Les accessoires que j&apos;utilise et que je recommande
             </h1>
             <p className="mt-4 text-lg leading-relaxed text-ink-soft">
@@ -62,7 +62,7 @@ export default function AccessoiresPage() {
                   <a
                     key={category.id}
                     href={`#${category.id}`}
-                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-brand-light bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/40 hover:text-brand-darker"
+                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-none border border-brand-light bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/40 hover:text-brand-darker"
                   >
                     <Icon className="h-4 w-4 text-brand" aria-hidden="true" />
                     {category.title}
@@ -73,7 +73,7 @@ export default function AccessoiresPage() {
           </div>
         </section>
 
-        <div className="bg-white pb-16 pt-8 md:pb-24 md:pt-10">
+        <div className="bg-surface pb-16 pt-8 md:pb-24 md:pt-10">
           <div className="mx-auto max-w-7xl px-5">
             <p className="mx-auto max-w-3xl text-center text-sm leading-relaxed text-ink-soft">
               <span className="font-semibold text-ink">{amazonDisclosure}</span> Les liens de cette page ne
@@ -104,9 +104,9 @@ export default function AccessoiresPage() {
                           <TiltCard
                             as="article"
                             max={6}
-                            className="group flex h-full flex-col rounded-3xl border border-brand-light bg-white p-5 shadow-[0_6px_30px_-18px_rgba(20,36,46,0.35)] transition-colors duration-300 hover:border-brand/40 hover:shadow-brand"
+                            className="group flex h-full flex-col rounded-none border border-brand-light bg-surface p-5 transition-colors duration-300 hover:border-brand/40 hover:shadow-brand"
                           >
-                            <span className="self-start rounded-full bg-brand-light px-3 py-1 text-xs font-semibold text-brand-darker">
+                            <span className="self-start rounded-none bg-brand-light px-3 py-1 text-xs font-semibold text-brand-darker">
                               {item.tag}
                             </span>
                             <h3 className="mt-4 text-lg font-semibold leading-snug text-ink">{item.name}</h3>
@@ -116,7 +116,7 @@ export default function AccessoiresPage() {
                               href={item.url}
                               target="_blank"
                               rel="sponsored nofollow noopener noreferrer"
-                              className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors after:absolute after:inset-0 after:rounded-3xl hover:bg-brand-dark"
+                              className="mt-5 inline-flex items-center justify-center gap-2 rounded-none bg-brand px-5 py-2.5 text-sm font-semibold text-cta transition-colors after:absolute after:inset-0 after:rounded-none hover:bg-brand-dark"
                             >
                               Voir sur Amazon<span className="sr-only"> : {item.name}</span>
                               <ArrowIcon className="h-4 w-4" />
@@ -134,17 +134,17 @@ export default function AccessoiresPage() {
 
         <section className="bg-brand-tint py-16 md:py-24">
           <div className="mx-auto max-w-4xl px-5">
-            <div className="overflow-hidden rounded-[2.5rem] bg-gradient-to-br from-brand to-brand-darker px-6 py-14 text-center text-white shadow-brand sm:px-10">
-              <h2 className="text-balance text-2xl font-bold uppercase md:text-3xl">
+            <div className="overflow-hidden rounded-none bg-brand px-6 py-14 text-center text-cta shadow-brand sm:px-10">
+              <h2 className="text-balance text-3xl font-bold uppercase md:text-4xl">
                 Un doute sur le bon matériel ?
               </h2>
-              <p className="mx-auto mt-4 max-w-md leading-relaxed text-white/85">
+              <p className="mx-auto mt-4 max-w-md leading-relaxed text-cta/85">
                 Chaque chien est différent. Posez-moi la question en séance ou écrivez-moi : je vous dirai ce
                 qui convient vraiment au vôtre.
               </p>
               <Link
                 href="/contact"
-                className="mt-7 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-brand-darker shadow-soft transition-transform hover:-translate-y-0.5"
+                className="mt-7 inline-flex items-center gap-2 rounded-none bg-deep px-6 py-3.5 font-semibold text-ink transition-transform hover:-translate-y-0.5"
               >
                 Me contacter
               </Link>
