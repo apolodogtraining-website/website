@@ -1,20 +1,25 @@
 "use client";
 
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
-import { Badge, btn } from "@/components/portal/ui";
+import { Badge, btn, ConfirmModal } from "@/components/portal/ui";
+import PaymentModal from "@/components/portal/PaymentModal";
+import SendInvoiceButton from "@/components/portal/SendInvoiceButton";
 import { statusTone } from "@/components/portal/InvoiceTable";
-import { fmtDate, fmtDateTime, invoiceStatus, invoiceStatusLabel, money } from "@/lib/portal/format";
+import { balanceDue, fmtDate, invoiceLines, invoicePayments, invoiceStatus, invoiceStatusLabel, money } from "@/lib/portal/format";
+import { methodLabel } from "@/lib/portal/payments";
 import { usePortal } from "@/lib/portal/store";
 import { site } from "@/lib/site";
 
 export default function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const { ready, session, invoices, contracts, partners } = usePortal();
+  const { ready, session, invoices, contracts, partners, deletePayment } = usePortal();
+  const [paying, setPaying] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready && !session) router.replace("/portail");
@@ -38,9 +43,11 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
 
   const contract = contracts.find((c) => c.id === inv.contractId);
   const partner = partners.find((p) => p.id === inv.partnerId);
-  const sessions = contract?.sessions.filter((s) => inv.sessionIds.includes(s.id)) ?? [];
   const st = invoiceStatus(inv);
   const isPartner = session.role === "partner";
+  const payments = invoicePayments(inv);
+  const due = balanceDue(inv);
+  const lines = invoiceLines(inv, contract);
 
   return (
     <div className="min-h-screen-mobile bg-brand-tint px-4 py-6 print:bg-white print:p-0">
@@ -48,9 +55,12 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
         <Link href={back} className={btn.ghost}>
           <ArrowLeft className="h-4 w-4" /> Facturation
         </Link>
-        <button type="button" className={btn.primary} onClick={() => window.print()}>
-          <Printer className="h-4 w-4" /> Imprimer / PDF
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {!isPartner && <SendInvoiceButton invoice={inv} />}
+          <button type="button" className={btn.primary} onClick={() => window.print()}>
+            <Printer className="h-4 w-4" /> Imprimer / PDF
+          </button>
+        </div>
       </div>
 
       <article className="mx-auto max-w-3xl rounded-sm bg-white p-6 shadow-soft sm:p-10 print:rounded-none print:shadow-none">
@@ -98,43 +108,95 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
             </tr>
           </thead>
           <tbody className="divide-y divide-brand-light/60">
-            {contract?.pricing === "package" ? (
-              <tr>
-                <td className="py-2.5">{contract.service}</td>
-                <td className="py-2.5 text-ink-soft">Forfait global</td>
-                <td className="py-2.5 text-right">{money(inv.gross)}</td>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td className="py-2.5">{l.label}</td>
+                <td className="py-2.5 text-ink-soft">{l.detail}</td>
+                <td className="py-2.5 text-right">{money(l.amount)}</td>
               </tr>
-            ) : (
-              sessions.map((s) => (
-                <tr key={s.id}>
-                  <td className="py-2.5">{contract?.service}</td>
-                  <td className="py-2.5 text-ink-soft">{fmtDateTime(s.date)}</td>
-                  <td className="py-2.5 text-right">{money(contract?.price ?? 0)}</td>
-                </tr>
-              ))
-            )}
+            ))}
           </tbody>
           <tfoot>
             <tr className="border-t border-brand-light">
               <td colSpan={2} className="pt-3 text-right font-semibold">
-                Total à payer
+                {payments.length > 0 ? "Total de la facture" : "Total à payer"}
               </td>
-              <td className="pt-3 text-right text-lg font-bold">{money(inv.gross)}</td>
+              <td className={`pt-3 text-right ${payments.length > 0 ? "font-semibold" : "text-lg font-bold"}`}>{money(inv.gross)}</td>
             </tr>
+            {payments.map((p) => (
+              <tr key={p.id}>
+                <td colSpan={2} className="pt-1 text-right text-ink-soft">
+                  Règlement reçu le {fmtDate(p.paidAt)}
+                  {methodLabel(p.method) ? ` · ${methodLabel(p.method)}` : ""}
+                  {p.note ? ` · ${p.note}` : ""}
+                </td>
+                <td className="pt-1 text-right">− {money(p.amount)}</td>
+              </tr>
+            ))}
+            {payments.length > 0 && (
+              <tr className="border-t border-brand-light">
+                <td colSpan={2} className="pt-2 text-right font-semibold">
+                  {due > 0 ? "Reste à payer" : "Solde"}
+                </td>
+                <td className="pt-2 text-right text-lg font-bold">{money(due)}</td>
+              </tr>
+            )}
           </tfoot>
         </table>
         <p className="mt-3 text-xs text-ink-soft">TVA non applicable. Pénalités de retard et indemnité forfaitaire de recouvrement de 40 € applicables en cas de retard de paiement.</p>
 
-        {/* Ventilation commission : visible dans le portail, retirée à l'impression (document client). */}
-        <aside className="mt-6 rounded-sm bg-brand-tint p-4 text-sm print:hidden">
+        {/* Gestion des règlements : administrateur uniquement, jamais imprimée. */}
+        {!isPartner && (
+          <section className="mt-6 rounded-sm border border-brand-light p-4 text-sm print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-ink">Règlements du client</h2>
+              {due > 0 && (
+                <button type="button" className={btn.primary} onClick={() => setPaying(true)}>
+                  {payments.length > 0 ? "Ajouter un paiement" : "Enregistrer un paiement"}
+                </button>
+              )}
+            </div>
+            {payments.length === 0 ? (
+              <p className="mt-2 text-ink-soft">Aucun règlement reçu pour l&apos;instant : {money(inv.gross)} à encaisser.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-brand-light/60">
+                {payments.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                    <span className="text-ink-soft">
+                      {fmtDate(p.paidAt)}
+                      {methodLabel(p.method) ? ` · ${methodLabel(p.method)}` : ""}
+                      {p.note ? ` · ${p.note}` : p.id.startsWith("legacy-") ? " · facture marquée payée" : ""}
+                    </span>
+                    <span className="flex items-center gap-3">
+                      <strong className="text-ink">{money(p.amount)}</strong>
+                      {!p.id.startsWith("legacy-") && (
+                        <button type="button" className="text-xs font-semibold text-red-700 hover:underline" onClick={() => setRemoving(p.id)}>
+                          Supprimer
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {payments.length > 0 && <p className="mt-2 text-ink-soft">{due > 0 ? `Reste à payer : ${money(due)}.` : "Facture réglée en totalité."}</p>}
+          </section>
+        )}
+
+      </article>
+      {/* Ventilation commission : hors du document client (jamais imprimée ni exportée en PDF), et sans objet
+          pour une prestation « Moi-même » (aucune commission). */}
+      {!partner?.isSelf && (
+        <aside className="mx-auto mt-4 max-w-3xl rounded-sm bg-white p-4 text-sm shadow-soft print:hidden">
           <h2 className="mb-2 font-semibold text-ink">{isPartner ? "Votre règlement" : "Ventilation interne"}</h2>
+          <p className="mb-2 text-xs text-ink-soft">Cette ventilation n&apos;apparaît pas sur la facture envoyée au client.</p>
           <dl className="space-y-1">
             <div className="flex justify-between">
               <dt className="text-ink-soft">Montant facturé</dt>
               <dd>{money(inv.gross)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-ink-soft">Commission ({contract?.commissionRate} %)</dt>
+              <dt className="text-ink-soft">Commission ({inv.gross > 0 ? Math.round((inv.commission / inv.gross) * 10000) / 100 : 0} %)</dt>
               <dd>− {money(inv.commission)}</dd>
             </div>
             <div className="flex justify-between border-t border-brand-light pt-1 font-semibold">
@@ -143,7 +205,17 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
             </div>
           </dl>
         </aside>
-      </article>
+      )}
+      {paying && <PaymentModal invoice={inv} onClose={() => setPaying(false)} />}
+      {removing && (
+        <ConfirmModal
+          title="Supprimer ce règlement ?"
+          message="Le règlement sera retiré de la facture, qui repassera en attente de paiement pour ce montant."
+          confirmLabel="Supprimer"
+          onConfirm={() => void deletePayment(removing)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import type { Contract, Frequency, Invoice, InvoiceStatus, Session } from "./types";
+import { packLabel } from "./packs";
+import type { Contract, Frequency, Invoice, InvoiceStatus, Pack, Payment, Session } from "./types";
 
 const eur = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 export const money = (n: number) => eur.format(n);
@@ -62,36 +63,72 @@ export const billableSessions = (c: Contract) =>
 
 export const isPackage = (c: Contract) => c.pricing === "package";
 
+/** L'étude de comportement est facturée par chien : au moins un, même si la fiche n'en liste pas encore. */
+export const studyDogs = (c: Pick<Contract, "dogs">) => Math.max(1, c.dogs?.length ?? 0);
+
 /**
- * Ce qui reste à facturer sur un contrat. Par séance : les séances réalisées sans facture. Forfait : le
- * forfait entier, une seule fois (dès qu'il a une séance non annulée), sans lier les séances à la facture.
+ * Ce qui reste à facturer sur un contrat. Par séance : les séances réalisées sans facture. Étude : le
+ * prix par chien × nombre de chiens, une seule fois (dès qu'il a une séance non annulée), sans lier les séances à la facture.
+ * Les factures de PACK sont à part : elles ne comptent ni comme « forfait déjà facturé » ni comme séances.
  */
-export function billingTodo(c: Contract, invoices: Pick<Invoice, "contractId">[]) {
+export function billingTodo(c: Contract, invoices: Pick<Invoice, "contractId" | "packId">[]) {
   if (isPackage(c)) {
-    const billed = invoices.some((i) => i.contractId === c.id);
+    const billed = invoices.some((i) => i.contractId === c.id && !i.packId);
     const ready = !billed && c.sessions.some((s) => s.status !== "cancelled");
-    return { units: ready ? 1 : 0, amount: ready ? round2(c.price) : 0, sessionIds: [] as string[] };
+    return { units: ready ? 1 : 0, amount: ready ? round2(c.price * studyDogs(c)) : 0, sessionIds: [] as string[] };
   }
   const ids = billableSessions(c).map((s) => s.id);
   return { units: ids.length, amount: round2(ids.length * c.price), sessionIds: ids };
 }
 
-/** « 60,00 € / séance » ou « 300,00 € (forfait) ». */
-export const priceLabel = (c: Contract) => (isPackage(c) ? `${money(c.price)} (forfait)` : `${money(c.price)} / séance`);
+/** Packs du contrat pas encore facturés. */
+export const packsToBill = (c: Contract, invoices: Pick<Invoice, "packId">[]) =>
+  (c.packs ?? []).filter((p) => !invoices.some((i) => i.packId === p.id));
+
+/** Libellé de ce que couvre une facture : le pack facturé, sinon la prestation du contrat. */
+export function invoiceLabel(inv: Pick<Invoice, "packId">, c: Contract | undefined) {
+  const pack = inv.packId ? c?.packs?.find((p) => p.id === inv.packId) : undefined;
+  return pack ? packLabel(pack.kind) : (c?.service ?? "—");
+}
+
+/** « 60,00 € / séance » ou « 100,00 € / chien (étude) ». */
+export const priceLabel = (c: Contract) => (isPackage(c) ? `${money(c.price)} / chien (étude)` : `${money(c.price)} / séance`);
+
+/** Commission du partenaire sur un pack : son taux propre, à défaut celui du contrat. */
+export const packCommissionRate = (p: Pick<Pack, "commissionRate">, c: Pick<Contract, "commissionRate">) => p.commissionRate ?? c.commissionRate;
 
 export function splitAmount(gross: number, rate: number) {
   const commission = round2((gross * rate) / 100);
   return { gross: round2(gross), commission, net: round2(gross - commission) };
 }
 
+const cents = (n: number) => Math.round(n * 100);
+
+/**
+ * Règlements d'une facture. Une facture soldée avant le suivi des règlements n'a pas de ligne de paiement :
+ * on en déduit un règlement unique du montant total, à la date où elle a été marquée payée.
+ */
+export function invoicePayments(inv: Invoice): Payment[] {
+  if (inv.payments?.length) return inv.payments;
+  return inv.clientPaidAt ? [{ id: `legacy-${inv.id}`, invoiceId: inv.id, amount: inv.gross, paidAt: inv.clientPaidAt, method: "", note: "" }] : [];
+}
+
+/** Montant déjà reçu du client. Facture soldée = montant total, quoi qu'il arrive aux lignes de paiement. */
+export const paidAmount = (inv: Invoice) => (inv.clientPaidAt ? round2(inv.gross) : round2(cents((inv.payments ?? []).reduce((n, p) => n + p.amount, 0)) / 100));
+
+/** Reste à payer par le client. */
+export const balanceDue = (inv: Invoice) => round2(Math.max(0, cents(inv.gross) - cents(paidAmount(inv))) / 100);
+
 export function invoiceStatus(inv: Invoice): InvoiceStatus {
   if (inv.payoutAt) return "settled";
   if (inv.clientPaidAt) return "paid";
-  return inv.dueAt < todayISO() ? "late" : "sent";
+  if (inv.dueAt < todayISO()) return "late";
+  return paidAmount(inv) > 0 ? "partial" : "sent";
 }
 
 export const invoiceStatusLabel: Record<InvoiceStatus, string> = {
   sent: "Envoyée",
+  partial: "Partiellement payée",
   late: "En retard",
   paid: "Payée par le client",
   settled: "Partenaire réglé",
@@ -102,10 +139,19 @@ export function contractBilling(c: Contract, invoices: Invoice[]) {
   const own = invoices.filter((i) => i.contractId === c.id);
   const todo = billingTodo(c, invoices);
   const toBill = todo.units;
+  const packsDue = packsToBill(c, invoices).length;
   const late = own.some((i) => invoiceStatus(i) === "late");
   const open = own.some((i) => !i.clientPaidAt);
+  const partial = own.some((i) => !i.clientPaidAt && paidAmount(i) > 0);
   if (late) return { tone: "red" as const, label: "Facture en retard" };
-  if (toBill > 0) return { tone: "amber" as const, label: isPackage(c) ? "Forfait à facturer" : `${toBill} séance${toBill > 1 ? "s" : ""} à facturer` };
+  if (toBill > 0 || packsDue > 0) {
+    const parts = [
+      ...(toBill > 0 ? [isPackage(c) ? "Étude" : `${toBill} séance${toBill > 1 ? "s" : ""}`] : []),
+      ...(packsDue > 0 ? [packsDue > 1 ? `${packsDue} packs` : "Pack"] : []),
+    ];
+    return { tone: "amber" as const, label: `${parts.join(" + ")} à facturer` };
+  }
+  if (partial) return { tone: "blue" as const, label: "Paiement partiel" };
   if (open) return { tone: "blue" as const, label: "En attente de paiement" };
   if (own.length > 0) return { tone: "green" as const, label: "À jour" };
   return { tone: "gray" as const, label: "Rien à facturer" };
@@ -133,3 +179,22 @@ export const composeName = (firstName: string, lastName: string) =>
 
 /** Nombre saisi dans un champ texte (virgule ou point) ; NaN si vide ou invalide. */
 export const parseDecimal = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".")));
+
+/** Nombre de chiens facturés sur une facture d'étude (déduit du montant : le contrat peut avoir changé depuis). */
+export function studyCountOf(inv: Pick<Invoice, "gross">, c: Pick<Contract, "price"> | undefined) {
+  if (!c || c.price <= 0) return 1;
+  const n = Math.round(inv.gross / c.price);
+  return n >= 1 && Math.abs(n * c.price - inv.gross) < 0.005 ? n : 1;
+}
+
+export type InvoiceLine = { label: string; detail: string; amount: number };
+
+/** Lignes d'une facture : pack, étude de comportement (par chien) ou séances. Source unique de la page et de l'e-mail. */
+export function invoiceLines(inv: Invoice, c: Contract | undefined): InvoiceLine[] {
+  if (inv.packId) return [{ label: invoiceLabel(inv, c), detail: "Pack d'accompagnement", amount: inv.gross }];
+  if (c?.pricing === "package") {
+    const n = studyCountOf(inv, c);
+    return [{ label: c.service, detail: `Étude de comportement${n > 1 ? ` · ${n} chiens × ${money(c.price)}` : ""}`, amount: inv.gross }];
+  }
+  return (c?.sessions ?? []).filter((x) => inv.sessionIds.includes(x.id)).map((x) => ({ label: c?.service ?? "", detail: fmtDateTime(x.date), amount: c?.price ?? 0 }));
+}

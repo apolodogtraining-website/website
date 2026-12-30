@@ -50,7 +50,22 @@ export function sessionReminderEmail(r: Reminder) {
   return { subject: "Rappel : votre séance demain — Apolo Dog Training", html, text };
 }
 
-type Overdue = { firstName: string; number: string; amount: number; issuedAt: string; dueAt: string };
+/** Envoi d'une facture au client : message court ; la facture complète est en PDF joint. */
+export function invoiceSentEmail(o: { firstName: string; number: string; gross: number; due: number; dueAt: string }) {
+  const { html, text } = wrap(
+    `Votre facture ${o.number}`,
+    o.firstName,
+    [
+      "Veuillez trouver ci-joint votre facture au format PDF.",
+      o.due > 0.004 ? "Vous pouvez la régler par virement, chèque ou espèces. N'hésitez pas à nous contacter pour toute question." : "Elle est déjà réglée : ce document est envoyé pour votre information. Merci de votre confiance.",
+    ],
+    [`Facture : ${o.number}`, `Montant : ${eur.format(o.gross)}`, ...(o.due > 0.004 && o.due < o.gross - 0.004 ? [`Reste à payer : ${eur.format(o.due)}`] : []), ...(o.due > 0.004 ? [`Échéance : ${day(o.dueAt)}`] : [])],
+  );
+  return { subject: `Votre facture ${o.number} — Apolo Dog Training`, html, text };
+}
+
+/** `amount` : reste à payer ; `total` : montant de la facture (affiché seulement s'il y a déjà eu un règlement partiel). */
+type Overdue = { firstName: string; number: string; amount: number; total?: number; issuedAt: string; dueAt: string };
 
 const day = (iso: string) => longDate.format(new Date(`${iso.slice(0, 10)}T12:00`));
 
@@ -63,7 +78,13 @@ export function invoiceReminderEmail(o: Overdue) {
       "Sauf erreur de notre part, la facture ci-dessous n'a pas encore été réglée. Si vous l'avez payée depuis, merci de ne pas tenir compte de ce message.",
       "Vous pouvez régler par virement, chèque ou espèces. N'hésitez pas à nous contacter pour toute question.",
     ],
-    [`Facture : ${o.number}`, `Montant : ${eur.format(o.amount)}`, `Émise le ${day(o.issuedAt)} · échéance le ${day(o.dueAt)}`],
+    [
+      `Facture : ${o.number}`,
+      ...(o.total !== undefined && o.total - o.amount > 0.004
+        ? [`Montant de la facture : ${eur.format(o.total)}`, `Déjà réglé : ${eur.format(o.total - o.amount)}`, `Reste à payer : ${eur.format(o.amount)}`]
+        : [`Montant : ${eur.format(o.amount)}`]),
+      `Émise le ${day(o.issuedAt)} · échéance le ${day(o.dueAt)}`,
+    ],
   );
   return { subject: `Facture ${o.number} en attente de règlement — Apolo Dog Training`, html, text };
 }

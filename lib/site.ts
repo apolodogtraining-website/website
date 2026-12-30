@@ -550,13 +550,17 @@ export const nav = [
   { label: "Contact", href: "/contact" },
 ];
 
-/** Menu du header : identique à `nav`, sans FAQ ni Contact (gardés dans le footer). */
+/** Menu du header : identique à `nav`, sans FAQ, Contact ni Partenaires (gardés dans le footer). */
 export const headerNav = nav.filter(
-  (item) => item.href !== "/faq" && item.href !== "/contact"
+  (item) => item.href !== "/faq" && item.href !== "/contact" && item.href !== "/partenaires"
 );
 
 /** Menu du footer : `nav` complet + Zone d'intervention (pas dans le header). */
-export const footerNav = [...nav, { label: "Zone d'intervention", href: "/zone-intervention" }];
+export const footerNav = [
+  ...nav,
+  { label: "Zone d'intervention", href: "/zone-intervention" },
+  { label: "Accessoires recommandés", href: "/accessoires" },
+];
 
 /** Pages légales : hors menu principal, mais liées depuis le footer et présentes dans le sitemap. */
 export const legalNav = [
@@ -610,5 +614,23 @@ export const partners: Partner[] = [
       "Animalerie en ligne avec plus de 845 000 références : alimentation, accessoires et produits de santé pour chiens. Magasin physique disponible en Gironde.",
     url: "https://www.zoomalia.com/",
     logo: "/partners/zoomalia.png",
+  },
+  {
+    name: "Mathilde Blanc — Ostéopathe animalier",
+    tag: "Ostéopathie animale",
+    location: "Bordeaux Métropole et Gironde (33)",
+    description:
+      "Ostéopathe animalier à domicile pour les chiens, les chats, les chevaux et les animaux de ferme. Consultations à Bordeaux Métropole et partout en Gironde, adaptées à chaque motif de consultation et à tous les âges.",
+    url: "https://www.osteopathie-animale-bordeaux-33.fr",
+    logo: "/partners/mathilde-blanc.png",
+  },
+  {
+    name: "Mathilde Bouchet — Ostéopathe animalier",
+    tag: "Ostéopathie animale",
+    location: "Pessac (33)",
+    description:
+      "Ostéopathe animalier à Pessac, pour les chiens, les chats, les NAC, les chevaux et les animaux de ferme. Consultations à domicile, en écurie ou à la ferme, principalement sur Bordeaux rive gauche.",
+    url: "https://mathildebouchet-oa.netlify.app/",
+    logo: "/partners/mathilde-bouchet.png",
   },
 ];
